@@ -90,8 +90,8 @@ matty-design-tool/
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/GrowlingBear01/matty-design-tool.git
-cd matty-design-tool
+git clone https://github.com/GrowlingBear01/Matty_Studio.git
+cd Matty_Studio
 ```
 
 ### 2. Configure Backend Environment
