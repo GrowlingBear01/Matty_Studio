@@ -14,27 +14,13 @@ const Design = require('./models/Design');
 const app = express();
 
 // Global Middleware
-require('dotenv').config();
-const express = require('express');
-const mongoose = require('mongoose');
-const cors = require('cors'); // <--- Ensure this import is here
-// ... other imports
-
-const app = express();
-
-// --- REPLACE app.use(cors()); WITH THIS: ---
 app.use(cors({
   origin: [
-    "http://localhost:5173", 
-    "https://matty-design-tool-eight.vercel.app/" 
+    "http://localhost:5173",
+    "https://matty-design-tool-eight.vercel.app"
   ],
   credentials: true
 }));
-// -------------------------------------------
-
-app.use(express.json({ limit: '10mb' }));
-
-// ... rest of your routes
 app.use(express.json({ limit: '10mb' }));
 
 // --- ROUTES ---
@@ -47,11 +33,27 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-// Connect to MongoDB
-mongoose.connect(process.env.MONGO_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-}).then(() => console.log('Mongo connected')).catch(err => console.error(err));
+// Connect to MongoDB, then start server
+const PORT = process.env.PORT || 4000;
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => {
+    console.log('Mongo connected');
+    app.listen(PORT, () => console.log('Server listening on', PORT));
+  })
+  .catch((err) => {
+    console.error('Mongo connection failed:', err);
+    process.exit(1);
+  });
+
+// Lightweight health check (pings MongoDB so Atlas M0 stays active)
+app.get('/api/health', async (req, res) => {
+  try {
+    await mongoose.connection.db.admin().ping();
+    res.json({ status: 'ok', db: 'connected', uptime: Math.round(process.uptime()) });
+  } catch (err) {
+    res.status(503).json({ status: 'error', db: 'disconnected' });
+  }
+});
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -94,7 +96,7 @@ app.post('/api/designs', authMiddleware, async (req, res) => {
 app.get('/api/designs/my-designs', authMiddleware, async (req, res) => {
     try {
         // req.user.id is available from the authMiddleware
-        const designs = await Design.find({ userId: req.user.id }).sort({ createdAt: -1 });
+        const designs = await Design.find({ userId: req.user.id }).sort({ updatedAt: -1, createdAt: -1 });
         res.json(designs);
     } catch (error) {
         console.error('Error fetching user designs:', error);
@@ -102,6 +104,40 @@ app.get('/api/designs/my-designs', authMiddleware, async (req, res) => {
     }
 });
 
+
+// *** UPDATE EXISTING DESIGN ***
+app.put('/api/designs/:id', authMiddleware, async (req, res) => {
+  try {
+    const { title, jsonData, thumbnailUrl } = req.body;
+    const design = await Design.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      {
+        ...(title !== undefined ? { title } : {}),
+        ...(jsonData !== undefined ? { jsonData } : {}),
+        ...(thumbnailUrl !== undefined ? { thumbnailUrl } : {}),
+        updatedAt: new Date(),
+      },
+      { new: true }
+    );
+    if (!design) return res.status(404).json({ error: 'Design not found or unauthorized' });
+    res.json(design);
+  } catch (err) {
+    console.error('Error updating design:', err);
+    res.status(500).json({ error: 'Update failed' });
+  }
+});
+
+// *** DELETE DESIGN ***
+app.delete('/api/designs/:id', authMiddleware, async (req, res) => {
+  try {
+    const deleted = await Design.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
+    if (!deleted) return res.status(404).json({ error: 'Design not found or unauthorized' });
+    res.json({ message: 'Design deleted', id: req.params.id });
+  } catch (err) {
+    console.error('Error deleting design:', err);
+    res.status(500).json({ error: 'Delete failed' });
+  }
+});
 
 // === PUBLIC ROUTES ===
 app.get('/api/designs', async (req, res) => {
@@ -119,6 +155,5 @@ app.get('/api/designs/:id', async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log('Server listening on', PORT));
+module.exports = app;
 

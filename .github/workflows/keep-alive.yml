@@ -1,0 +1,14 @@
+name: Keep MongoDB Alive
+
+on:
+  schedule:
+    # Runs once every week (Mondays at 09:00 UTC) so MongoDB Atlas M0 never auto-pauses
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping backend health endpoint
+        run: curl -fsS --max-time 90 --retry 2 --retry-delay 10 https://matty-backend-jp8t.onrender.com/api/health
